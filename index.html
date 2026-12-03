@@ -123,6 +123,7 @@ img{max-width:100%;display:block}
 .card-body{padding:12px 14px 10px}
 .cat{font-size:11px;font-weight:900;letter-spacing:1.2px;text-transform:uppercase;color:var(--tq-d)}
 .cat .hot{color:var(--ink);background:var(--tq);padding:1px 6px;border-radius:999px;margin-left:6px;letter-spacing:.6px}
+.cat .oferta{color:#fff;background:#E5484D;padding:1px 6px;border-radius:999px;margin-left:6px;letter-spacing:.6px}
 .card h3{margin:2px 0 3px;font-size:19px;font-weight:900;line-height:1.15}
 .card .sub{margin:0;font-size:13px;color:var(--muted)}
 .card .sub b{color:var(--ink)}
@@ -492,7 +493,7 @@ function construir(data){
     if (!p || p.activo === false || !p.producto || !Array.isArray(p.modelos)) return;
     const cat = String(p.categoria || "Otros").trim();
     const prod = { id: "p" + productos.length, nombre: String(p.producto).trim(), categoria: cat.charAt(0).toUpperCase() + cat.slice(1),
-      catKey: norm(cat), fotos: (Array.isArray(p.fotos) ? p.fotos : [p.foto ?? p.foto_url, p.foto_url_2, p.foto_url_3]).map(rutaFoto).filter(Boolean), masVendido: p.mas_vendido === true, modelos: [] };
+      catKey: norm(cat), fotos: (Array.isArray(p.fotos) ? p.fotos : [p.foto ?? p.foto_url, p.foto_url_2, p.foto_url_3]).map(rutaFoto).filter(Boolean), masVendido: p.mas_vendido === true, oferta: p.oferta === true, modelos: [] };
     p.modelos.forEach(m => {
       const codigo = String(m && m.codigo || "").trim();
       if (!codigo){ return; }
@@ -581,13 +582,14 @@ function productosDesdeSheet(filas){
     let p = grupos.get(clave);
     if (!p){
       // Categoría sale de la primera fila de cada producto
-      p = { producto: f.producto, categoria: f.categoria || "Otros", precio_usd: f.precio_usd, fotos: [], mas_vendido: false, activo: true, modelos: [] };
+      p = { producto: f.producto, categoria: f.categoria || "Otros", precio_usd: f.precio_usd, fotos: [], mas_vendido: false, oferta: false, activo: true, modelos: [] };
       grupos.set(clave, p);
     }
     // Fotos: foto_url, foto_url_2 y foto_url_3 de todas las filas del producto (aunque el modelo esté inactivo), en orden y sin repetir
     [f.foto_url, f.foto_url_2, f.foto_url_3].forEach(u => { u = String(u || "").trim(); if (u && !p.fotos.includes(u)) p.fotos.push(u); });
     if (!esSi(f.activo)) return;
     if (esSi(f.mas_vendido)) p.mas_vendido = true;
+    if (esSi(f.oferta)) p.oferta = true;
     p.modelos.push({ codigo: f.codigo, modelo: f.modelo || "Único", stock: f.stock, precio_usd: f.precio_usd });
   });
   return [...grupos.values()];
@@ -718,9 +720,9 @@ function renderTodo(){
 function renderChips(){
   const cats = [], vistos = new Set();
   state.productos.forEach(p => { if (!vistos.has(p.catKey)){ vistos.add(p.catKey); cats.push([p.catKey, p.categoria]); } });
-  const hay = state.productos.some(p => p.masVendido);
-  if (!["todo", "top"].includes(state.filtro.cat) && !vistos.has(state.filtro.cat)) state.filtro.cat = "todo";
-  const lista = [["todo", "Todo"], ...(hay ? [["top", "Más vendidos"]] : []), ...cats];
+  const hay = state.productos.some(p => p.masVendido), hayOfertas = state.productos.some(p => p.oferta);
+  if (!["todo", "top", "ofertas"].includes(state.filtro.cat) && !vistos.has(state.filtro.cat)) state.filtro.cat = "todo";
+  const lista = [["todo", "Todo"], ...(hayOfertas ? [["ofertas", "Ofertas"]] : []), ...(hay ? [["top", "Más vendidos"]] : []), ...cats];
   $("#chips").innerHTML = lista.map(([k, l]) =>
     `<button class="chip ${state.filtro.cat === k ? "on" : ""}" role="tab" aria-selected="${state.filtro.cat === k}" data-cat="${esc(k)}">${esc(l)}</button>`).join("");
 }
@@ -737,7 +739,8 @@ function productosFiltrados(){
   state.productos.forEach(p => {
     if (prod && p.id !== prod) return;
     if (cat === "top" && !p.masVendido) return;
-    if (cat !== "todo" && cat !== "top" && p.catKey !== cat) return;
+    if (cat === "ofertas" && !p.oferta) return;
+    if (!["todo", "top", "ofertas"].includes(cat) && p.catKey !== cat) return;
     let modelos = p.modelos, filtrado = false;
     if (qc){
       const m = p.modelos.filter(x => x.busq.includes(qc) || norm(x.codigo).includes(qn));
@@ -806,7 +809,7 @@ function renderCard({ p, modelos, filtrado }){
   return `<article class="card" data-prod="${p.id}">
     ${fotoHTML(p)}
     <div class="card-body">
-      <div class="cat">${esc(p.categoria)}${p.masVendido ? '<span class="hot">MÁS VENDIDO</span>' : ""}</div>
+      <div class="cat">${esc(p.categoria)}${p.oferta ? '<span class="oferta">OFERTA</span>' : ""}${p.masVendido ? '<span class="hot">MÁS VENDIDO</span>' : ""}</div>
       <h3>${esc(p.nombre)}</h3>
       <p class="sub">${precioTarjeta(p)} · ${n} modelo${n === 1 ? "" : "s"}</p>
       <div class="insum" data-sum="${p.id}">${resumenTarjeta(p)}</div>
