@@ -149,6 +149,8 @@ img{max-width:100%;display:block}
 .qty input::-webkit-outer-spin-button,.qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .qty input:focus{outline:none;border-color:var(--tq)}
 .nostock{font-size:12.5px;font-weight:800;color:var(--muted);background:var(--gray);padding:9px 12px;border-radius:10px;white-space:nowrap}
+a.consultar{font-size:12.5px;font-weight:800;color:var(--tq-d);background:var(--tq-soft);padding:9px 12px;border-radius:10px;white-space:nowrap;text-decoration:none}
+a.consultar:hover{background:#d3eef0}
 .more-wrap{padding:10px 14px 14px}
 .more{width:100%;border:1.5px solid var(--gray);background:var(--white);border-radius:12px;padding:11px;font-weight:800;color:var(--tq-d);font-size:14px}
 .more:hover{border-color:var(--tq);background:var(--tq-softer)}
@@ -445,12 +447,14 @@ function parseNumero(v){
   const n = parseFloat(s); return isFinite(n) ? n : NaN;
 }
 
-/** stock: true/vacío → sin límite; false → 0; número → ese número. */
+/** "consultar" / "consultar stock" en la columna stock: se muestra pero no se puede pedir; lleva a WhatsApp a consultar. */
+const esConsultar = v => typeof v === "string" && norm(v).startsWith("consult");
+/** stock: true/vacío → sin límite; false o "consultar" → 0; número → ese número. */
 function parseStock(v){
   if (v === false) return 0;
   if (v === true || v == null || v === "") return Infinity;
   const t = norm(v);
-  if (["no","sin stock","agotado","false"].includes(t)) return 0;
+  if (["no","sin stock","agotado","false"].includes(t) || esConsultar(v)) return 0;
   if (["si","hay","true"].includes(t)) return Infinity;
   const n = parseNumero(v); return isFinite(n) ? Math.max(0, Math.floor(n)) : Infinity;
 }
@@ -500,7 +504,7 @@ function construir(data){
       const usd = parseNumero(m.precio_usd != null && m.precio_usd !== "" ? m.precio_usd : p.precio_usd);
       if (!(usd > 0)){ console.warn("Precio inválido:", codigo); return; }
       const mod = { codigo, modelo: String(m.modelo || "Único").trim(), precioUsd: usd, precio: Math.round(usd * cfg.cotizacion),
-        stock: parseStock(m.stock), busq: normModelo(m.modelo) };
+        stock: parseStock(m.stock), consultar: esConsultar(m.stock), busq: normModelo(m.modelo) };
       prod.modelos.push(mod); porCodigo.set(codigo, { prod, mod });
     });
     if (prod.modelos.length) productos.push(prod);
@@ -818,10 +822,16 @@ function renderCard({ p, modelos, filtrado }){
   </article>`;
 }
 
+function linkConsultar(m){
+  const e = state.porCodigo.get(m.codigo), nombre = e ? e.prod.nombre : "";
+  const txt = `Hola! Quería consultar stock de ${nombre} · ${m.modelo} (cód. ${m.codigo}).`;
+  return `<a class="consultar" href="https://wa.me/${state.config.whatsapp}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Consultar stock</a>`;
+}
+
 function renderFila(m){
   const q = state.carrito[m.codigo] || 0, sin = m.stock <= 0;
   const low = !sin && isFinite(m.stock) && m.stock <= 5 ? ` · <span class="low">quedan ${m.stock}</span>` : "";
-  const ctrl = sin ? `<span class="nostock">Sin stock</span>` : `<div class="qty">
+  const ctrl = m.consultar ? linkConsultar(m) : sin ? `<span class="nostock">Sin stock</span>` : `<div class="qty">
       <button class="minus" data-op="-" data-cod="${esc(m.codigo)}" aria-label="Restar ${esc(m.modelo)}" ${q <= 0 ? "disabled" : ""}>−</button>
       <input type="number" inputmode="numeric" pattern="[0-9]*" min="0" ${isFinite(m.stock) ? `max="${m.stock}"` : ""} value="${q}" data-cod="${esc(m.codigo)}" aria-label="Cantidad ${esc(m.modelo)}">
       <button class="plus" data-op="+" data-cod="${esc(m.codigo)}" aria-label="Sumar ${esc(m.modelo)}" ${q >= tope(m) ? "disabled" : ""}>+</button>
