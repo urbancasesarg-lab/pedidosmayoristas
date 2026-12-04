@@ -236,6 +236,32 @@ img{max-width:100%;display:block}
 .hi small{color:var(--muted);font-size:12.5px;display:block;margin:3px 0 8px}
 .hi .btn{height:42px;font-size:14px}
 
+/* ---------- Modo Navidad (se prende con body.navidad) ---------- */
+.xmas,.snow{display:none}
+body.navidad{--tq-d:#1D6B47;background:#F4FAF7}
+body.navidad .tools{background:#F4FAF7}
+body.navidad .xmas{display:block;position:relative;overflow:hidden;color:#fff;text-align:center;font-weight:800;font-size:13.5px;line-height:1.3;
+  padding:9px 34px 17px;background:linear-gradient(180deg,#C8102E,#A50D26)}
+@media (max-width:640px){body.navidad .xmas{font-size:12px;padding:6px 28px 15px}body.navidad .xmas::before,body.navidad .xmas::after{top:5px;font-size:11px}}
+body.navidad .xmas b{font-weight:900}
+body.navidad .xmas::before,body.navidad .xmas::after{content:"✦";position:absolute;top:7px;font-size:13px;opacity:.55}
+body.navidad .xmas::before{left:14px}body.navidad .xmas::after{right:14px}
+/* guirnalda de lucecitas */
+.xmas .luces{position:absolute;left:0;right:0;bottom:0;height:10px;
+  background:radial-gradient(circle at 10px 5px,#FFD84D 0 3px,transparent 3.6px) 0 0/80px 10px,
+             radial-gradient(circle at 30px 5px,#4BC0C9 0 3px,transparent 3.6px) 0 0/80px 10px,
+             radial-gradient(circle at 50px 5px,#7BE08F 0 3px,transparent 3.6px) 0 0/80px 10px,
+             radial-gradient(circle at 70px 5px,#FFFFFF 0 3px,transparent 3.6px) 0 0/80px 10px}
+.xmas .luces::before{content:"";position:absolute;left:0;right:0;top:4px;border-top:1px solid rgba(255,255,255,.35)}
+body.navidad .how{border-color:#C8102E}
+body.navidad .how h2 .stroke::after{background:#E8505F;opacity:.4}
+body.navidad .how h2::after{content:" 🎄";font-size:16px}
+/* nieve liviana */
+body.navidad .snow{display:block;position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
+.snow i{position:absolute;top:-12px;color:#8CCFD5;font-style:normal;line-height:1;opacity:.75;animation:caer linear infinite;will-change:transform}
+@keyframes caer{to{transform:translate3d(var(--dx,20px),105vh,0) rotate(200deg)}}
+@media (prefers-reduced-motion:reduce){body.navidad .snow{display:none}}
+
 /* ---------- Toast ---------- */
 .toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%) translateY(-20px);background:var(--ink);color:var(--white);
   padding:11px 16px;border-radius:12px;font-size:14px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:92vw;text-align:center}
@@ -245,6 +271,8 @@ img{max-width:100%;display:block}
 <body>
 
 <div class="dolar" id="dolar" hidden></div>
+<div class="xmas" id="xmas" role="note"><span id="xmasTxt"></span><i class="luces" aria-hidden="true"></i></div>
+<div class="snow" id="snow" aria-hidden="true"></div>
 <header class="hdr">
   <div class="col">
     <div class="brand" id="brand">
@@ -414,6 +442,13 @@ const URL_CONFIG = SHEETS_BASE + "?gid=1&single=true&output=csv";
 
 const MAX_SIN_LIMITE = 9999; // tope por modelo cuando stock es true (sin número)
 
+/* ---------- Modo Navidad ----------
+   Prendido o apagado desde la hoja Config: fila "navidad" con SI o NO.
+   Si la planilla no tiene esa fila, se prende solo hasta NAVIDAD_HASTA (incluido) y después se apaga.
+   El texto de la franja roja se cambia con la fila "navidad_texto". */
+const NAVIDAD_HASTA = "2027-01-06";
+const NAVIDAD_TEXTO = "🎄 <b>¡Felices fiestas!</b> Llegá con stock a las ventas de diciembre";
+
 /* ---------- Utilidades ---------- */
 const LS = {
   get(k, def){ try{ const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); }catch(e){ return def; } },
@@ -483,6 +518,8 @@ function construir(data){
     mensaje_inicio: String(c.mensaje_inicio || ""), mensaje_cierre: String(c.mensaje_cierre ?? "Quedo a la espera de la confirmación de stock, pago y envío. ¡Gracias!"),
     iva: parseNumero(c.iva) || 0,
     envio_texto: String(c.envio_texto || "Envíos a todo el país desde $6.000").trim(),
+    navidad: c.navidad == null || String(c.navidad).trim() === "" ? null : esSi(c.navidad),
+    navidad_texto: String(c.navidad_texto || "").trim(),
     envio_empresas: String(c.envio_empresas || "Enviamos por Correo Argentino, Vía Cargo, Andreani y más").trim(),
     descuentos: (Array.isArray(c.descuentos) ? c.descuentos : [])
       .map(d => ({ desde: parseNumero(d.desde), pct: parseNumero(d.pct) })).filter(d => d.desde > 0 && d.pct > 0).sort((a, b) => a.desde - b.desde)
@@ -706,8 +743,31 @@ function renderError(err){
     <p style="margin-top:12px;font-size:12px">Detalle: ${esc(err && err.message || err)}</p></div>`;
 }
 
+function navidadPrendida(cfg){
+  if (cfg && cfg.navidad != null) return cfg.navidad;
+  const hoy = new Date(), f = hoy.getFullYear() + "-" + String(hoy.getMonth() + 1).padStart(2, "0") + "-" + String(hoy.getDate()).padStart(2, "0");
+  return f <= NAVIDAD_HASTA;
+}
+function aplicarNavidad(cfg){
+  const on = navidadPrendida(cfg);
+  document.body.classList.toggle("navidad", on);
+  document.querySelector('meta[name="theme-color"]').content = on ? "#C8102E" : "#307A80";
+  $("#xmasTxt").innerHTML = cfg && cfg.navidad_texto ? esc(cfg.navidad_texto) : NAVIDAD_TEXTO;
+  const sn = $("#snow");
+  if (!on){ sn.innerHTML = ""; return; }
+  if (sn.childElementCount) return;
+  const n = innerWidth < 600 ? 14 : 24, signos = ["❅", "❆", "•"];
+  let h = "";
+  for (let i = 0; i < n; i++){
+    const tam = 8 + Math.random() * 10, dur = 9 + Math.random() * 10;
+    h += `<i style="left:${(Math.random() * 100).toFixed(1)}%;font-size:${tam.toFixed(0)}px;animation-duration:${dur.toFixed(1)}s;animation-delay:-${(Math.random() * dur).toFixed(1)}s;--dx:${(Math.random() * 60 - 30).toFixed(0)}px">${signos[i % 3]}</i>`;
+  }
+  sn.innerHTML = h;
+}
+
 function renderTodo(){
   const cfg = state.config;
+  aplicarNavidad(cfg);
   const dl = $("#dolar"); dl.innerHTML = [`Cotización del dólar: <b>${fmt(cfg.cotizacion)}</b>`, esc(cfg.envio_texto), esc(cfg.envio_empresas)]
     .filter(Boolean).map(t => `<span>${t}</span>`).join(""); dl.hidden = false;
   $("#lista").innerHTML = "Precios en ARS" + (cfg.iva > 0 ? " <b>sin IVA</b>" : "") + (cfg.fecha_lista ? " · lista del " + esc(cfg.fecha_lista) : "");
@@ -1165,6 +1225,8 @@ function init(){
   };
   $("#formBienvenida").addEventListener("input", e => { e.target.classList.remove("err"); $("#whyBienv").textContent = ""; });
   actualizarSaludo();
+  const cfgGuardada = (LS.get(K.CATALOGO, null) || {}).data?.config || {};
+  aplicarNavidad({ navidad: cfgGuardada.navidad == null || String(cfgGuardada.navidad).trim() === "" ? null : esSi(cfgGuardada.navidad), navidad_texto: String(cfgGuardada.navidad_texto || "").trim() });
   document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".sheet.open").forEach(s => cerrar("#" + s.id)); });
 
   cargar();
